@@ -149,3 +149,7 @@ PCがある場合は `adb install -r app-debug.apk` でもインストールで�
 - 診断・実験機能はメイン画面下部の「開発者向け診断」にあります。
 - ビルド: Gradleが使えない環境向けに `build-manual.sh` (手動ビルド) を同梱。
   `JAVA_HOME` / `ANDROID_HOME` / `KOTLINC_HOME` を設定して実行してください。
+
+## ライセンス
+
+MIT License。自由に使って、変えて、配って大丈夫です。詳しくは [LICENSE](LICENSE) を見てください。
