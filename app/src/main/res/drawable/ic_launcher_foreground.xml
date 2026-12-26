@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 音声画面と同じ小型Jolly。adaptive iconの安全域に収まるよう内側へ寄せる -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/maru_jolly_chibi"
+    android:inset="14%" />

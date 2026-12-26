@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      権限は全部「任意ON」。理由:
+      POST_NOTIFICATIONS: 常駐通知 (戻る/ランチャー/ホームボタン付き) と通知テスト用 (任意許可)
+      SYSTEM_ALERT_WINDOW: 丸画面側Jollyバブル (タップ=戻る) を出すため (任意許可)
+      ユーザー補助サービス: 丸画面で起動したアプリから戻る/ホームを実行するため
+        (任意ON、画面内容は読まない canRetrieveWindowContent=false)
+      RECORD_AUDIO: 音声入力画面で音声認識するため (任意許可)。
+        認識は端末の音声認識サービス任せで、このアプリは音声/テキストを
+        外部送信しない。ネットワーク権限はなし。
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- システムアプリ走査と、起動可能アプリ一覧(ランチャー含む)の可視性を広げる
+         (QUERY_ALL_PACKAGESは使わない) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <!-- 音声認識サービスが見えるように (SpeechRecognizer用) -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="まるランチャー"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="まるランチャー"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- ADB shellからも起動できるよう exported=true -->
+        <activity
+            android:name=".RoundActivity"
+            android:exported="true"
+            android:label="まる画面テスト"
+            android:launchMode="singleInstance"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+
+        <!-- 丸画面ランチャー本体。丸画面へ起動して使う -->
+        <activity
+            android:name=".MaruLauncherActivity"
+            android:exported="true"
+            android:label="まるランチャー"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+
+        <!-- 音声入力画面。丸画面へ起動して使う -->
+        <activity
+            android:name=".MaruVoiceActivity"
+            android:exported="true"
+            android:label="音声入力"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+
+        <!-- Quick Settingsタイル -->
+        <service
+            android:name=".MaruTileService"
+            android:exported="true"
+            android:label="まるランチャー"
+            android:icon="@drawable/maru_jolly_chibi"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".ActionReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".MaruAccessibilityService"
+            android:exported="true"
+            android:label="まるランチャー 戻るボタン"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+    </application>
+</manifest>
