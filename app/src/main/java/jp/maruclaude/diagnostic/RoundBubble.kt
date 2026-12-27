@@ -21,7 +21,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * v5: 丸画面側に出す小さなJollyバブル。戻る手段の本命。
+ * v5: 丸画面側に出す小さなくまバブル。戻る手段の本命。
  * - タップ: ユーザー補助経由で「戻る」(GLOBAL_ACTION_BACK)
  * - 長押し: 丸画面ランチャーを丸画面へ起動
  * - ドラッグ: 移動 (v2.0: 円の外へ出ないようクランプし、位置を保存する)
@@ -176,7 +176,7 @@ object RoundBubble {
             contentDescription = "まる画面バブル: タップで戻る、長押しでランチャー"
             addView(
                 ImageView(displayContext).apply {
-                    setImageResource(R.drawable.maru_jolly_chibi)
+                    setImageResource(R.drawable.maru_bear_chibi)
                     scaleType = ImageView.ScaleType.CENTER_CROP
                 },
                 FrameLayout.LayoutParams(
