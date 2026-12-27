@@ -11,8 +11,8 @@ android {
         applicationId = "jp.sakuramochi.marulauncher"
         minSdk = 33
         targetSdk = 35
-        versionCode = 21
-        versionName = "2.3"
+        versionCode = 22
+        versionName = "2.4"
     }
 
     signingConfigs {
