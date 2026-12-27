@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Release tag to attach APK to'
         required: true
-        default: 'v2.1'
+        default: 'v2.3'
   release:
     types: [published]
 
@@ -31,16 +31,27 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Decode Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > /tmp/release.jks
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_FILE: /tmp/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
 
       - name: Prepare APK
         env:
           TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
         run: |
           VER="${TAG#v}"
-          cp app/build/outputs/apk/debug/app-debug.apk "maru-launcher-${VER}.apk"
-          echo "APK_NAME=maru-launcher-${VER}.apk" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "maru-launcher-plus-${VER}.apk"
+          echo "APK_NAME=maru-launcher-plus-${VER}.apk" >> "$GITHUB_ENV"
           echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
 
       - name: Upload Build Artifact
