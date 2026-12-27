@@ -63,7 +63,7 @@ object LauncherNotification {
             )
         }
         val notification = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.maru_jolly_chibi)
+            .setSmallIcon(R.drawable.maru_bear_chibi)
             .setContentTitle("まるランチャー")
             .setContentText("タップでランチャー。「音声」で音声入力、「戻る」でアプリから戻れるよ")
             .setOngoing(true)
@@ -79,7 +79,7 @@ object LauncherNotification {
             )
             .addAction(
                 Notification.Action.Builder(
-                    Icon.createWithResource(context, R.drawable.maru_jolly_chibi),
+                    Icon.createWithResource(context, R.drawable.maru_bear_chibi),
                     "音声",
                     ActionReceiver.pending(context, "round-voice")
                 ).build()
@@ -119,7 +119,7 @@ class MaruTileService : TileService() {
         qsTile?.apply {
             label = "まるランチャー"
             state = Tile.STATE_INACTIVE
-            icon = Icon.createWithResource(this@MaruTileService, R.drawable.maru_jolly_chibi)
+            icon = Icon.createWithResource(this@MaruTileService, R.drawable.maru_bear_chibi)
             updateTile()
         }
     }
