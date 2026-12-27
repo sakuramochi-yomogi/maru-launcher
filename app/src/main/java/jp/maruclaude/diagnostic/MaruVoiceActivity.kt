@@ -33,7 +33,7 @@ import java.util.Locale
 
 /**
  * v6/v7 音声入力画面。丸画面 (466x466の円) で動く前提。
- * - 大きな小型Jollyをタップで音声認識開始 (SpeechRecognizer, ja-JP, 部分結果表示)。
+ * - 大きな小型くまをタップで音声認識開始 (SpeechRecognizer, ja-JP, 部分結果表示)。
  *   もう一度タップで停止。SpeechRecognizerが使えない場合は
  *   RecognizerIntent (端末の音声入力画面) へフォールバック。
  * - 結果は丸画面に大きく表示。「送り先へ」でクリップボードへコピーして
@@ -150,7 +150,7 @@ class MaruVoiceActivity : Activity() {
             setPadding(px(36), px(30), px(36), px(24))
         }
 
-        // Jolly + 波紋リング。タップで聞き取り開始/停止
+        // くま + 波紋リング。タップで聞き取り開始/停止
         ring = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -158,12 +158,12 @@ class MaruVoiceActivity : Activity() {
                 setStroke(px(5), Color.rgb(129, 199, 132))
             }
             isClickable = true
-            contentDescription = "Jolly。タップで話す"
-            setOnClickListener { onJollyTap() }
+            contentDescription = "くま。タップで話す"
+            setOnClickListener { onBearTap() }
         }
         ring.addView(
             ImageView(this).apply {
-                setImageResource(R.drawable.maru_jolly_chibi)
+                setImageResource(R.drawable.maru_bear_chibi)
                 scaleType = ImageView.ScaleType.CENTER_CROP
             },
             FrameLayout.LayoutParams(px(150), px(150), Gravity.CENTER)
@@ -303,7 +303,7 @@ class MaruVoiceActivity : Activity() {
 
     // ---------- 音声認識 ----------
 
-    private fun onJollyTap() {
+    private fun onBearTap() {
         when (state) {
             State.LISTENING -> stopListening("タップで停止")
             else -> startListening()
@@ -458,7 +458,7 @@ class MaruVoiceActivity : Activity() {
             onRecognized(text, "RecognizerIntent")
         } else {
             DiagLog.add("MaruVoice RecognizerIntent結果なし resultCode=$resultCode")
-            showError("聞き取れなかったよ", "Jollyをタップしてもう一度どうぞ")
+            showError("聞き取れなかったよ", "くまをタップしてもう一度どうぞ")
         }
     }
 
@@ -503,7 +503,7 @@ class MaruVoiceActivity : Activity() {
                     showError("マイクの許可が要るよ", "下のボタンから許可してね")
                 SpeechRecognizer.ERROR_NO_MATCH,
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                    showError("聞き取れなかったよ", "Jollyをタップしてもう一度どうぞ")
+                    showError("聞き取れなかったよ", "くまをタップしてもう一度どうぞ")
                 SpeechRecognizer.ERROR_NETWORK,
                 SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
                 SpeechRecognizer.ERROR_SERVER ->
@@ -514,7 +514,7 @@ class MaruVoiceActivity : Activity() {
                     updateUi()
                 }
                 else ->
-                    showError("うまくいかなかったよ", "Jollyをタップして再試行してね")
+                    showError("うまくいかなかったよ", "くまをタップして再試行してね")
             }
         }
 
@@ -534,7 +534,7 @@ class MaruVoiceActivity : Activity() {
                 maybeAutoCopy()
                 updateUi()
             } else {
-                showError("聞き取れなかったよ", "Jollyをタップしてもう一度どうぞ")
+                showError("聞き取れなかったよ", "くまをタップしてもう一度どうぞ")
             }
         }
 
