@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.SystemClock
 import android.view.Display
+import java.util.concurrent.ConcurrentHashMap
 
 /** 起動可能アプリ1件分。 */
 data class AppEntry(val label: String, val pkg: String, val cls: String) {
@@ -376,6 +377,9 @@ object AppCatalog {
     /** 四角表示のbounds。円に内接する中央329x329 (参考アプリ方式)。 */
     fun squareBounds(): Rect = Rect(68, 68, 397, 397)
 
+    /** 全画面表示のbounds (466x466)。フリーフォームON時でも勝手な縮小枠を防ぐために明示する。 */
+    fun fullBounds(): Rect = Rect(0, 0, 466, 466)
+
     /**
      * 他アプリを丸画面へ起動する。成功したらtrue。
      * 表示は全画面固定 (四角指定は現在の端末/Android 15では効かないため)。
@@ -386,25 +390,33 @@ object AppCatalog {
     @Volatile
     private var lastLaunchedAppAtMs: Long = 0L
 
+    /** アプリごとに前回起動した表示モード (全画面/四角) を記憶し、切替時はCLEAR_TASKで反映させる。 */
+    private val lastModeByApp = ConcurrentHashMap<String, Boolean>()
+
     /** 同じアプリを開き直したとみなす間隔。真っ暗だった場合の再試行用。 */
     private const val RELAUNCH_CLEAR_TASK_WINDOW_MS = 30_000L
 
     fun launchAppToRound(context: Context, entry: AppEntry, source: String): Boolean {
         val now = SystemClock.elapsedRealtime()
+        val square = squareMode(context)
+        val prevMode = lastModeByApp[entry.key]
+        val modeChanged = prevMode != null && prevMode != square
         val retrySameApp = entry.key == lastLaunchedAppKey &&
             now - lastLaunchedAppAtMs in 0..RELAUNCH_CLEAR_TASK_WINDOW_MS
         val clearBySetting = clearTaskOnLaunch(context)
-        val clearTask = clearBySetting || retrySameApp
+        val clearTask = clearBySetting || modeChanged || retrySameApp
         val clearReason = when {
             clearBySetting -> "設定ON"
+            modeChanged -> "表示サイズ切替のため"
             retrySameApp -> "同じアプリを30秒以内に再タップしたため真っ暗対策"
             else -> "通常起動"
         }
         lastLaunchedAppKey = entry.key
         lastLaunchedAppAtMs = now
+        lastModeByApp[entry.key] = square
         return launchAppVariant(
             context, entry, source,
-            square = false,
+            square = square,
             clearTask = clearTask,
             freeform = false,
             clearTaskReason = clearReason
@@ -452,7 +464,7 @@ object AppCatalog {
             if (clearTask) addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
-        if (square) options.launchBounds = squareBounds()
+        options.launchBounds = if (square) squareBounds() else fullBounds()
         if (freeform) trySetFreeform(options, source)
         // 起動前に必ずバブルを出す/最前面化する (戻れなくなる防止)。
         // 実験経路では自動表示OFFでも強制表示する。
@@ -533,6 +545,7 @@ object AppCatalog {
     fun launchLauncher(context: Context, source: String): Boolean {
         DiagLog.add("丸画面ランチャー起動試行($source) -> displayId=${roundDisplayId(context)}")
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(roundDisplayId(context))
+        options.launchBounds = fullBounds()
         RoundBubble.ensureForLaunch(context, "ランチャー起動前($source)")
         return try {
             context.startActivity(launcherIntent(context, source), options.toBundle())
@@ -557,6 +570,7 @@ object AppCatalog {
     fun launchVoice(context: Context, source: String): Boolean {
         DiagLog.add("音声画面起動試行($source) -> displayId=${roundDisplayId(context)}")
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(roundDisplayId(context))
+        options.launchBounds = fullBounds()
         RoundBubble.ensureForLaunch(context, "音声画面起動前($source)")
         return try {
             context.startActivity(voiceIntent(context, source), options.toBundle())
@@ -577,6 +591,7 @@ object AppCatalog {
      */
     fun launcherPendingIntent(context: Context, source: String): PendingIntent {
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(roundDisplayId(context))
+        options.launchBounds = fullBounds()
         return PendingIntent.getActivity(
             context,
             4202,
