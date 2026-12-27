@@ -38,6 +38,7 @@ class MaruLauncherActivity : Activity() {
     private var scale = 1f
     private lateinit var grid: LinearLayout
     private lateinit var dots: TextView
+    private lateinit var sizeChip: TextView
     private lateinit var clock: TextView
     private lateinit var battery: TextView
     private val iconCache = mutableMapOf<String, Drawable>()
@@ -118,15 +119,39 @@ class MaruLauncherActivity : Activity() {
         }
         column.addView(grid)
 
-        // フッター: ページドットのみ (表示サイズ切替は1.4で廃止。四角指定が
-        // 現在の端末/Android 15では効かないことが実機で確認済みのため)
+        // フッター: ページドット + 全画面/四角(329)のワンタップ切替チップ (v2.2)
+        val footerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, px(4), 0, 0)
+        }
         dots = TextView(this).apply {
             setTextColor(Color.rgb(180, 220, 205))
             textSize = px(24) / resources.displayMetrics.scaledDensity
             gravity = Gravity.CENTER
-            setPadding(0, px(4), 0, 0)
         }
-        column.addView(dots)
+        footerRow.addView(dots)
+        sizeChip = TextView(this).apply {
+            textSize = px(20) / resources.displayMetrics.scaledDensity
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(px(14), px(4), px(14), px(4))
+            isClickable = true
+            setOnClickListener {
+                val next = !AppCatalog.squareMode(this@MaruLauncherActivity)
+                AppCatalog.setSquareMode(this@MaruLauncherActivity, next)
+                updateSizeChip()
+            }
+        }
+        footerRow.addView(
+            sizeChip,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(px(14), 0, 0, 0) }
+        )
+        column.addView(footerRow)
+        updateSizeChip()
         column.addView(TextView(this).apply {
             text = "Jollyタップで音声 / 長押し♥ / 時計長押しで閉じる"
             setTextColor(Color.rgb(150, 190, 178))
@@ -143,6 +168,7 @@ class MaruLauncherActivity : Activity() {
         )
         setContentView(root)
         reloadApps()
+        updateSizeChip()
         updateClock()
     }
 
@@ -152,6 +178,7 @@ class MaruLauncherActivity : Activity() {
         // QSタイル/通知経由など launchLauncher を通らない経路でもバブルを出す
         RoundBubble.ensureForLaunch(this, "ランチャー表示時")
         reloadApps()
+        updateSizeChip()
         handler.removeCallbacks(clockTick)
         handler.post(clockTick)
     }
@@ -325,6 +352,7 @@ class MaruLauncherActivity : Activity() {
                     Toast.LENGTH_SHORT
                 ).show()
                 reloadApps()
+        updateSizeChip()
                 true
             }
         }
@@ -336,6 +364,21 @@ class MaruLauncherActivity : Activity() {
                 android.content.ComponentName(entry.pkg, entry.cls)
             )
         }
+
+    private fun updateSizeChip() {
+        if (!::sizeChip.isInitialized) return
+        val square = AppCatalog.squareMode(this)
+        sizeChip.text = if (square) "四角 329" else "全画面"
+        sizeChip.setTextColor(if (square) Color.WHITE else Color.rgb(200, 232, 220))
+        sizeChip.background = GradientDrawable().apply {
+            cornerRadius = px(16).toFloat()
+            setColor(if (square) Color.rgb(46, 125, 96) else Color.rgb(28, 66, 58))
+            setStroke(
+                px(2).coerceAtLeast(1),
+                if (square) Color.rgb(165, 235, 205) else Color.rgb(95, 150, 138)
+            )
+        }
+    }
 
     private fun updateClock() {
         if (::clock.isInitialized) {
