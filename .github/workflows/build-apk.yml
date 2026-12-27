@@ -52,4 +52,4 @@ jobs:
       - name: Attach APK to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${RELEASE_TAG}" "${APK_NAME}" --clobbername: Build and Attach APK
+        run: gh release upload "${RELEASE_TAG}" "${APK_NAME}" --clobber
