@@ -30,7 +30,7 @@ sed "s|<manifest |<manifest package=\"$PKG\" |" \
   --manifest "$WORK/AndroidManifest.xml" \
   --java "$WORK/gen" \
   --min-sdk-version 33 --target-sdk-version 35 \
-  --version-code 19 --version-name 2.1 \
+  --version-code 20 --version-name 2.2 \
   "$WORK/res.zip"
 
 echo "[3/6] javac (R.java)"
