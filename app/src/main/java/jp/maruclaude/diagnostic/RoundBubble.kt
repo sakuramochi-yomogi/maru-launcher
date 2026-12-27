@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.os.Handler
+import android.os.SystemClock
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
@@ -20,28 +21,120 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * v5: 丸画面(displayId=2)側に出す小さなJollyバブル。戻る手段の本命。
+ * v5: 丸画面側に出す小さなJollyバブル。戻る手段の本命。
  * - タップ: ユーザー補助経由で「戻る」(GLOBAL_ACTION_BACK)
- * - 長押し: 丸画面ランチャーをdisplayId=2へ起動
- * - ドラッグ: 移動
+ * - 長押し: 丸画面ランチャーを丸画面へ起動
+ * - ドラッグ: 移動 (v2.0: 円の外へ出ないようクランプし、位置を保存する)
+ * v2.0: 放置すると半透明になり、触ると濃く戻る。
  * メイン画面側の既存バブルテスト (OverlayTest) とは別物で、
- * createDisplayContext(getDisplay(2)) の WindowManager に
+ * createDisplayContext(丸画面) の WindowManager に
  * TYPE_APPLICATION_OVERLAY で追加する。
- * display2への追加が例外になる場合はログに残す (その場合は通知アクションが主)。
+ * 追加が例外になる場合はログに残す (その場合は通知アクションが主)。
  */
 object RoundBubble {
     private var bubble: View? = null
     private var windowManager: WindowManager? = null
     private var params: WindowManager.LayoutParams? = null
+    private var appContext: Context? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastBringToFrontAt = 0L
+    private var displaySide = 466
+    private var bubbleSize = 93
+
+    /** 放置で半透明化する遅延処理。 */
+    private val fadeRunnable = Runnable {
+        bubble?.animate()?.alpha(IDLE_ALPHA)?.setDuration(300)?.start()
+    }
+
+    /** 濃く表示し、一定時間後に半透明化を予約する。 */
+    private fun wakeBubble() {
+        mainHandler.removeCallbacks(fadeRunnable)
+        bubble?.animate()?.cancel()
+        bubble?.alpha = 1f
+        mainHandler.postDelayed(fadeRunnable, FADE_DELAY_MS)
+    }
+
+    /**
+     * バブルの左上座標を、丸画面の円の中に収まるようクランプする。
+     * バブルの中心が「中心から半径-バブル半径以内」になるよう制限するので、
+     * 四隅へドラッグしても円の外に消えない。
+     */
+    private fun clampPosition(x: Int, y: Int): Pair<Int, Int> {
+        val center = displaySide / 2f
+        val maxDist = (displaySide - bubbleSize) / 2f
+        var cx = x + bubbleSize / 2f - center
+        var cy = y + bubbleSize / 2f - center
+        val dist = kotlin.math.sqrt(cx * cx + cy * cy)
+        if (dist > maxDist && dist > 0f) {
+            val scale = maxDist / dist
+            cx *= scale
+            cy *= scale
+        }
+        return Pair(
+            (center + cx - bubbleSize / 2f).toInt(),
+            (center + cy - bubbleSize / 2f).toInt()
+        )
+    }
 
     fun isShowing(): Boolean = bubble != null
+
+    /**
+     * 他アプリを丸画面へ起動する直前に呼ぶ。
+     * 自動表示設定がOFFなら出さない (設定尊重)。ただしforce=true
+     * (四角実験など、戻れなくなるのを防ぎたい経路) では設定OFFでも出す。
+     * 既に出ている場合は最前面化 (remove→add) する。
+     */
+    fun ensureForLaunch(context: Context, source: String, force: Boolean = false): Boolean {
+        DiagLog.init(context)
+        if (!force && !AppCatalog.autoBubble(context)) {
+            DiagLog.add("丸画面バブル: 自動表示OFFのため出さない ($source)")
+            return false
+        }
+        if (force && !AppCatalog.autoBubble(context)) {
+            DiagLog.add("丸画面バブル: 自動表示OFFだが実験経路のため強制表示する ($source)")
+        }
+        return show(context, source)
+    }
+
+    /**
+     * 既存バブルを remove→add で再追加して最前面化する (位置は保持)。
+     * 他アプリのウィンドウが後から前面に来てバブルが隠れる場合の対策。
+     */
+    fun bringToFront(context: Context, source: String): Boolean {
+        DiagLog.init(context)
+        val view = bubble ?: return show(context, source)
+        val wm = windowManager
+        val lp = params
+        if (wm == null || lp == null) {
+            DiagLog.add("丸画面バブル最前面化不可 ($source): WindowManager/paramsが無い。再表示を試す")
+            bubble = null; windowManager = null; params = null
+            return show(context, "$source (再表示)")
+        }
+        appContext = context.applicationContext
+        return try {
+            wm.removeViewImmediate(view)
+            wm.addView(view, lp)
+            lastBringToFrontAt = SystemClock.elapsedRealtime()
+            wakeBubble()
+            DiagLog.add(
+                "丸画面バブルを再追加して最前面化 ($source, 位置 x=${lp.x} y=${lp.y})"
+            )
+            true
+        } catch (e: Throwable) {
+            DiagLog.add(
+                "丸画面バブル最前面化で例外 ($source): ${e.javaClass.name}: ${e.message}。" +
+                    "作り直して再表示を試す"
+            )
+            bubble = null; windowManager = null; params = null
+            show(context, "$source (最前面化失敗後の再表示)")
+        }
+    }
 
     /** バブルを出す。既に出ていればそのまま。出せたらtrue。 */
     fun show(context: Context, source: String): Boolean {
         DiagLog.init(context)
         if (bubble != null) {
-            DiagLog.add("丸画面バブルは既に出ている ($source)")
-            return true
+            return bringToFront(context, source)
         }
         if (!Settings.canDrawOverlays(context)) {
             DiagLog.add("丸画面バブル: オーバーレイ許可がないので出せない ($source)")
@@ -50,14 +143,15 @@ object RoundBubble {
         }
         val displayManager =
             context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val roundId = AppCatalog.roundDisplayId(context)
         val display = try {
-            displayManager.getDisplay(AppCatalog.ROUND_DISPLAY_ID)
+            displayManager.getDisplay(roundId)
         } catch (e: Throwable) {
-            DiagLog.add("丸画面バブル: getDisplay(2)例外: ${e.javaClass.name}: ${e.message}")
+            DiagLog.add("丸画面バブル: getDisplay($roundId)例外: ${e.javaClass.name}: ${e.message}")
             null
         }
         if (display == null) {
-            DiagLog.add("丸画面バブル: displayId=2 が見つからないので出せない ($source)")
+            DiagLog.add("丸画面バブル: displayId=$roundId が見つからないので出せない ($source)")
             return false
         }
 
@@ -70,6 +164,8 @@ object RoundBubble {
         display.getRealSize(realSize)
         val side = minOf(realSize.x, realSize.y).takeIf { it > 0 } ?: 466
         val size = (side / 5).coerceIn(72, 140)
+        displaySide = side
+        bubbleSize = size
 
         val view = FrameLayout(displayContext).apply {
             background = GradientDrawable().apply {
@@ -116,9 +212,20 @@ object RoundBubble {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            // 円の右下寄り、切れない位置に初期配置
-            x = (side - size - side / 9).coerceAtLeast(0)
-            y = (side * 62 / 100).coerceAtLeast(0)
+            // 保存済みの位置があればそこ、無ければ円の右下寄りに初期配置
+            val prefs = AppCatalog.prefs(context)
+            val savedX = prefs.getInt(KEY_BUBBLE_X, Int.MIN_VALUE)
+            val savedY = prefs.getInt(KEY_BUBBLE_Y, Int.MIN_VALUE)
+            val start = if (savedX != Int.MIN_VALUE && savedY != Int.MIN_VALUE) {
+                clampPosition(savedX, savedY)
+            } else {
+                clampPosition(
+                    (side - size - side / 9).coerceAtLeast(0),
+                    (side * 62 / 100).coerceAtLeast(0)
+                )
+            }
+            x = start.first
+            y = start.second
         }
 
         val handler = Handler(Looper.getMainLooper())
@@ -138,6 +245,7 @@ object RoundBubble {
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    wakeBubble()
                     downX = event.rawX; downY = event.rawY
                     startX = lp.x; startY = lp.y
                     moved = false; longPressed = false
@@ -151,7 +259,8 @@ object RoundBubble {
                         moved = true
                         handler.removeCallbacks(longPressAction)
                     }
-                    lp.x = startX + dx; lp.y = startY + dy
+                    val clamped = clampPosition(startX + dx, startY + dy)
+                    lp.x = clamped.first; lp.y = clamped.second
                     try {
                         wm.updateViewLayout(v, lp)
                     } catch (e: Throwable) {
@@ -161,6 +270,13 @@ object RoundBubble {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPressAction)
+                    if (moved) {
+                        AppCatalog.prefs(appContext).edit()
+                            .putInt(KEY_BUBBLE_X, lp.x)
+                            .putInt(KEY_BUBBLE_Y, lp.y)
+                            .apply()
+                    }
+                    wakeBubble()
                     if (event.actionMasked == MotionEvent.ACTION_UP &&
                         !moved && !longPressed
                     ) {
@@ -188,8 +304,11 @@ object RoundBubble {
             bubble = view
             windowManager = wm
             params = lp
+            this.appContext = appContext
+            lastBringToFrontAt = SystemClock.elapsedRealtime()
+            wakeBubble()
             DiagLog.add(
-                "丸画面バブルをdisplayId=2へ出した ($source, size=${size}px, " +
+                "丸画面バブルをdisplayId=$roundId へ出した ($source, size=${size}px, " +
                     "display=${realSize.x}x${realSize.y})。閉じて指紋認証後に見えるか確認してね"
             )
             true
@@ -207,6 +326,7 @@ object RoundBubble {
 
     fun hide(context: Context, source: String) {
         DiagLog.init(context)
+        mainHandler.removeCallbacks(fadeRunnable)
         val view = bubble ?: run {
             DiagLog.add("丸画面バブルは出ていない ($source)")
             return
@@ -221,6 +341,15 @@ object RoundBubble {
         windowManager = null
         params = null
     }
+
+    private const val KEY_BUBBLE_X = "bubble_x"
+    private const val KEY_BUBBLE_Y = "bubble_y"
+
+    /** 放置時の透明度。 */
+    private const val IDLE_ALPHA = 0.45f
+
+    /** 触ってから半透明化するまでの時間。 */
+    private const val FADE_DELAY_MS = 3000L
 
     /** ON/OFFを切り替えて、切り替え後に表示中かどうかを返す。 */
     fun toggle(context: Context, source: String): Boolean {

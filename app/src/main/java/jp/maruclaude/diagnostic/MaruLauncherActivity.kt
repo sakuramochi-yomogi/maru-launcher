@@ -1,7 +1,10 @@
 package jp.maruclaude.diagnostic
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.os.BatteryManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -20,10 +23,12 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * v4 丸画面ランチャー本体。displayId=2 (466x466の円) で動く前提。
+ * v4 丸画面ランチャー本体。丸画面 (466x466の円) で動く前提。
  * - アイコン+名前を3x3グリッド、左右スワイプでページ切替、ドットで位置表示
  * - お気に入りが先頭に来る。アイコン長押しでお気に入り登録/解除
- * - 上部に小型Jollyと時計。時計部分の長押しでランチャーを閉じる
+ * - 上部に小型Jollyと時計とバッテリー残量。時計部分の長押しで閉じる
+ * v2.0: スワイプ成立時に子ViewへACTION_CANCELを送って長押し誤爆を防ぐ。
+ * お気に入りのみ表示設定とアイコンキャッシュに対応。
  * サイズは実ピクセル基準 (466pxを1.0として比例) なので密度に依存しない。
  */
 class MaruLauncherActivity : Activity() {
@@ -34,7 +39,8 @@ class MaruLauncherActivity : Activity() {
     private lateinit var grid: LinearLayout
     private lateinit var dots: TextView
     private lateinit var clock: TextView
-    private lateinit var sizeToggle: TextView
+    private lateinit var battery: TextView
+    private val iconCache = mutableMapOf<String, Drawable>()
     private val handler = Handler(Looper.getMainLooper())
     private val clockTick = object : Runnable {
         override fun run() {
@@ -45,6 +51,7 @@ class MaruLauncherActivity : Activity() {
 
     private var downX = 0f
     private var downY = 0f
+    private var swipeCancelSent = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,6 +103,12 @@ class MaruLauncherActivity : Activity() {
             setPadding(px(10), 0, 0, 0)
         }
         header.addView(clock)
+        battery = TextView(this).apply {
+            setTextColor(Color.rgb(180, 220, 205))
+            textSize = px(24) / resources.displayMetrics.scaledDensity
+            setPadding(px(10), 0, 0, 0)
+        }
+        header.addView(battery)
         column.addView(header)
 
         grid = LinearLayout(this).apply {
@@ -105,43 +118,15 @@ class MaruLauncherActivity : Activity() {
         }
         column.addView(grid)
 
-        // フッター: ページドット + 表示サイズ切替 (タップで全画面⇄四角)
-        val footer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
+        // フッター: ページドットのみ (表示サイズ切替は1.4で廃止。四角指定が
+        // 現在の端末/Android 15では効かないことが実機で確認済みのため)
         dots = TextView(this).apply {
             setTextColor(Color.rgb(180, 220, 205))
             textSize = px(24) / resources.displayMetrics.scaledDensity
             gravity = Gravity.CENTER
-            setPadding(0, 0, px(18), 0)
+            setPadding(0, px(4), 0, 0)
         }
-        footer.addView(dots)
-        sizeToggle = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = px(24) / resources.displayMetrics.scaledDensity
-            gravity = Gravity.CENTER
-            setPadding(px(16), px(4), px(16), px(4))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = px(20).toFloat()
-                setColor(Color.argb(56, 255, 255, 255))
-            }
-            isClickable = true
-            setOnClickListener {
-                val next = !AppCatalog.squareMode(this@MaruLauncherActivity)
-                AppCatalog.setSquareMode(this@MaruLauncherActivity, next)
-                updateSizeToggle()
-                Toast.makeText(
-                    this@MaruLauncherActivity,
-                    if (next) "表示サイズ: 四角 (四隅まで見える)" else "表示サイズ: 全画面 (大きく見える)",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        }
-        footer.addView(sizeToggle)
-        column.addView(footer)
-        updateSizeToggle()
+        column.addView(dots)
         column.addView(TextView(this).apply {
             text = "Jollyタップで音声 / 長押し♥ / 時計長押しで閉じる"
             setTextColor(Color.rgb(150, 190, 178))
@@ -165,11 +150,8 @@ class MaruLauncherActivity : Activity() {
         super.onResume()
         DiagLog.add("MaruLauncher onResume displayId=${display?.displayId} page=$page")
         // QSタイル/通知経由など launchLauncher を通らない経路でもバブルを出す
-        if (AppCatalog.autoBubble(this)) {
-            RoundBubble.show(this, "ランチャー表示時")
-        }
+        RoundBubble.ensureForLaunch(this, "ランチャー表示時")
         reloadApps()
-        updateSizeToggle()
         handler.removeCallbacks(clockTick)
         handler.post(clockTick)
     }
@@ -180,20 +162,47 @@ class MaruLauncherActivity : Activity() {
         super.onPause()
     }
 
-    /** 左右スワイプでページ切替。スワイプ時はタップ(クリック)を握りつぶす。 */
+    /**
+     * 左右スワイプでページ切替。
+     * スワイプと判定した時点で子ViewへACTION_CANCELを送り、アイコンの
+     * 長押し (お気に入り) や押下状態が誤爆しないようにする。
+     */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.x
                 downY = ev.y
+                swipeCancelSent = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (swipeCancelSent) return true
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                if (kotlin.math.abs(dx) > px(24) &&
+                    kotlin.math.abs(dx) > kotlin.math.abs(dy)
+                ) {
+                    val cancel = MotionEvent.obtain(ev).apply {
+                        action = MotionEvent.ACTION_CANCEL
+                    }
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    swipeCancelSent = true
+                    return true
+                }
             }
             MotionEvent.ACTION_UP -> {
                 val dx = ev.x - downX
                 val dy = ev.y - downY
-                if (kotlin.math.abs(dx) > px(70) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5f) {
+                if (kotlin.math.abs(dx) > px(70) &&
+                    kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5f
+                ) {
                     movePage(if (dx < 0) 1 else -1)
                     return true // クリックにしない
                 }
+                if (swipeCancelSent) return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (swipeCancelSent) return true
             }
         }
         return super.dispatchTouchEvent(ev)
@@ -211,7 +220,13 @@ class MaruLauncherActivity : Activity() {
     }
 
     private fun reloadApps() {
-        apps = AppCatalog.loadApps(this)
+        val all = AppCatalog.loadApps(this)
+        apps = if (AppCatalog.favoritesOnly(this)) {
+            val favs = AppCatalog.favorites(this)
+            all.filter { it.key in favs }
+        } else {
+            all
+        }
         page = page.coerceIn(0, pageCount() - 1)
         if (::grid.isInitialized) renderPage()
     }
@@ -222,7 +237,11 @@ class MaruLauncherActivity : Activity() {
         val items = apps.drop(start).take(PAGE_SIZE)
         if (items.isEmpty()) {
             grid.addView(TextView(this).apply {
-                text = "アプリが見つからないよ"
+                text = if (AppCatalog.favoritesOnly(this@MaruLauncherActivity)) {
+                    "お気に入りがまだないよ\n長押し♥で登録してね"
+                } else {
+                    "アプリが見つからないよ"
+                }
                 setTextColor(Color.WHITE)
                 textSize = px(28) / resources.displayMetrics.scaledDensity
                 gravity = Gravity.CENTER
@@ -287,9 +306,7 @@ class MaruLauncherActivity : Activity() {
                 ellipsize = TextUtils.TruncateAt.END
             })
             setOnClickListener {
-                if (AppCatalog.autoBubble(this@MaruLauncherActivity)) {
-                    RoundBubble.show(this@MaruLauncherActivity, "アプリ起動時")
-                }
+                // バブル表示/最前面化は launchAppToRound 内で起動前に行う
                 val ok = AppCatalog.launchAppToRound(this@MaruLauncherActivity, entry, "ランチャー")
                 if (!ok) {
                     Toast.makeText(
@@ -313,20 +330,25 @@ class MaruLauncherActivity : Activity() {
         }
     }
 
-    private fun entryIcon(entry: AppEntry) =
-        packageManager.getActivityIcon(
-            android.content.ComponentName(entry.pkg, entry.cls)
-        )
-
-    private fun updateSizeToggle() {
-        if (::sizeToggle.isInitialized) {
-            sizeToggle.text = "表示: ${AppCatalog.squareModeLabel(this)} ⇄"
+    private fun entryIcon(entry: AppEntry): Drawable =
+        iconCache.getOrPut(entry.key) {
+            packageManager.getActivityIcon(
+                android.content.ComponentName(entry.pkg, entry.cls)
+            )
         }
-    }
 
     private fun updateClock() {
         if (::clock.isInitialized) {
             clock.text = SimpleDateFormat("HH:mm", Locale.JAPAN).format(Date())
+        }
+        if (::battery.isInitialized) {
+            val level = try {
+                val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+                bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+            } catch (_: Throwable) {
+                -1
+            }
+            battery.text = if (level in 0..100) "$level%" else ""
         }
     }
 

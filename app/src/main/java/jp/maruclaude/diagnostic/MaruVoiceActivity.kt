@@ -32,12 +32,14 @@ import android.widget.Toast
 import java.util.Locale
 
 /**
- * v6/v7 音声入力画面。displayId=2 (466x466の円) で動く前提。
+ * v6/v7 音声入力画面。丸画面 (466x466の円) で動く前提。
  * - 大きな小型Jollyをタップで音声認識開始 (SpeechRecognizer, ja-JP, 部分結果表示)。
  *   もう一度タップで停止。SpeechRecognizerが使えない場合は
  *   RecognizerIntent (端末の音声入力画面) へフォールバック。
- * - 結果は丸画面に大きく表示。「Museへ」でクリップボードへコピーして
- *   Museアプリを丸画面へ起動 (貼り付けは手動)。「読み上げ」はTTS (ja)。
+ * - 結果は丸画面に大きく表示。「送り先へ」でクリップボードへコピーして
+ *   送り先アプリを丸画面へ起動 (貼り付けは手動)。送り先は設定で選べる
+ *   (デフォルトはMuse = com.facebook.aura、実機確認済み)。
+ *   「読み上げ」はTTS (ja)。
  * - 認識テキスト・音声はこのアプリからは外部送信しない。
  *   音声認識そのものは端末の音声認識サービス任せ。
  * - ログには認識テキスト全文を残さない (文字数だけ)。
@@ -57,6 +59,7 @@ class MaruVoiceActivity : Activity() {
     private lateinit var buttonsRow: LinearLayout
     private lateinit var shareRow: LinearLayout
     private lateinit var permissionButton: Button
+    private lateinit var sendButton: Button
 
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
@@ -64,14 +67,22 @@ class MaruVoiceActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var pulseOn = false
+    // リングの色だけを脈打たせる。拡大縮小はonRmsChanged (声の大きさ) 専用にし、
+    // 2つのアニメーションが競合しないようにする (v2.0)。
     private val pulse = object : Runnable {
         override fun run() {
             if (state != State.LISTENING) return
             pulseOn = !pulseOn
-            val s = if (pulseOn) 1.06f else 1.0f
-            ring.animate().scaleX(s).scaleY(s).setDuration(420).start()
             setRingColor(if (pulseOn) Color.rgb(255, 183, 77) else Color.rgb(129, 199, 132))
             handler.postDelayed(this, 450)
+        }
+    }
+
+    /** 停止後に結果が来ない場合の待機状態への復帰。キャンセル可能に保持する。 */
+    private val stopTimeout = Runnable {
+        if (state == State.LISTENING) {
+            state = if (resultText.isNotEmpty()) State.RESULT else State.IDLE
+            updateUi()
         }
     }
 
@@ -100,9 +111,7 @@ class MaruVoiceActivity : Activity() {
     override fun onResume() {
         super.onResume()
         DiagLog.add("MaruVoice onResume displayId=${display?.displayId} state=$state")
-        if (AppCatalog.autoBubble(this)) {
-            RoundBubble.show(this, "音声画面表示時")
-        }
+        RoundBubble.ensureForLaunch(this, "音声画面表示時")
         updateUi()
     }
 
@@ -114,6 +123,7 @@ class MaruVoiceActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(pulse)
+        handler.removeCallbacks(stopTimeout)
         try {
             recognizer?.destroy()
         } catch (_: Throwable) {
@@ -196,7 +206,8 @@ class MaruVoiceActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        buttonsRow.addView(roundButton("Museへ") { sendToClaude() })
+        sendButton = roundButton("Museへ") { sendToTarget() }
+        buttonsRow.addView(sendButton)
         buttonsRow.addView(roundButton("読み上げ") { speakResult() })
         buttonsRow.addView(roundButton("もう一度") { startListening() })
         column.addView(buttonsRow)
@@ -206,7 +217,7 @@ class MaruVoiceActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        shareRow.addView(smallButton("共有で送る") { shareToClaude() })
+        shareRow.addView(smallButton("共有で送る") { shareToTarget() })
         shareRow.addView(smallButton("共有先を選ぶ") { shareChooser() })
         column.addView(shareRow)
 
@@ -259,6 +270,10 @@ class MaruVoiceActivity : Activity() {
         val mic = hasMicPermission()
         permissionButton.visibility =
             if (mic) android.view.View.GONE else android.view.View.VISIBLE
+        if (::sendButton.isInitialized) {
+            val label = AppCatalog.voiceTarget(this).label
+            sendButton.text = "${label.take(8)}へ"
+        }
         val showActions = state == State.RESULT && resultText.isNotEmpty()
         buttonsRow.visibility =
             if (showActions) android.view.View.VISIBLE else android.view.View.GONE
@@ -341,6 +356,8 @@ class MaruVoiceActivity : Activity() {
     }
 
     private fun startListening() {
+        // 前回の停止タイムアウトが新しい録音を止めないよう取り消す
+        handler.removeCallbacks(stopTimeout)
         if (!hasMicPermission()) {
             requestMicPermission()
             return
@@ -421,12 +438,8 @@ class MaruVoiceActivity : Activity() {
         } catch (_: Throwable) {
         }
         // 結果/エラーコールバックが来ない場合に備え、少し待って待機状態へ
-        handler.postDelayed({
-            if (state == State.LISTENING) {
-                state = if (resultText.isNotEmpty()) State.RESULT else State.IDLE
-                updateUi()
-            }
-        }, 1500)
+        handler.removeCallbacks(stopTimeout)
+        handler.postDelayed(stopTimeout, 1500)
     }
 
     @Deprecated("startActivityForResultの結果受け取り用")
@@ -435,6 +448,7 @@ class MaruVoiceActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_RECOGNIZE) return
         handler.removeCallbacks(pulse)
+        handler.removeCallbacks(stopTimeout)
         val text = data
             ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             ?.firstOrNull()
@@ -474,6 +488,7 @@ class MaruVoiceActivity : Activity() {
 
         override fun onError(error: Int) {
             handler.removeCallbacks(pulse)
+            handler.removeCallbacks(stopTimeout)
             ring.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
             DiagLog.add("MaruVoice 認識エラー code=$error (${errorName(error)})")
             // 部分結果があればそれを結果として採用する
@@ -505,6 +520,7 @@ class MaruVoiceActivity : Activity() {
 
         override fun onResults(results: Bundle?) {
             handler.removeCallbacks(pulse)
+            handler.removeCallbacks(stopTimeout)
             ring.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
             val text = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -585,20 +601,23 @@ class MaruVoiceActivity : Activity() {
     }
 
     /**
-     * v7: ACTION_SEND をClaudeアプリ宛てに直接送る。
+     * v7: ACTION_SEND を送り先アプリ宛てに直接送る。
      * 文章入りの状態で開けば、手動貼り付けが要らなくなる。
+     * 送り先は設定で選択可能 (デフォルトMuse = com.facebook.aura)。
      */
-    private fun shareToClaude() {
+    private fun shareToTarget() {
         if (resultText.isBlank()) return
+        val target = AppCatalog.voiceTarget(this)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, resultText)
-            setPackage(CLAUDE_PACKAGE)
+            setPackage(target.pkg)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         DiagLog.add(
-            "MaruVoice 受け渡し試行: 共有で送る (ACTION_SEND -> $CLAUDE_PACKAGE, " +
-                "${resultText.length}文字) -> displayId=${AppCatalog.ROUND_DISPLAY_ID}"
+            "MaruVoice 受け渡し試行: 共有で送る (ACTION_SEND -> ${target.label} " +
+                "[${target.pkg}], ${resultText.length}文字) " +
+                "-> displayId=${AppCatalog.roundDisplayId(this)}"
         )
         launchShare(intent, "共有で送る")
     }
@@ -615,14 +634,15 @@ class MaruVoiceActivity : Activity() {
         }
         DiagLog.add(
             "MaruVoice 受け渡し試行: 共有先を選ぶ (chooser, ${resultText.length}文字) " +
-                "-> displayId=${AppCatalog.ROUND_DISPLAY_ID}"
+                "-> displayId=${AppCatalog.roundDisplayId(this)}"
         )
         launchShare(chooser, "共有先を選ぶ")
     }
 
     private fun launchShare(intent: Intent, method: String) {
         val options = ActivityOptions.makeBasic()
-            .setLaunchDisplayId(AppCatalog.ROUND_DISPLAY_ID)
+            .setLaunchDisplayId(AppCatalog.roundDisplayId(this))
+        RoundBubble.ensureForLaunch(this, "音声画面の共有 起動前($method)")
         try {
             startActivity(intent, options.toBundle())
             DiagLog.add("MaruVoice 受け渡し起動例外なし: $method")
@@ -630,7 +650,7 @@ class MaruVoiceActivity : Activity() {
             DiagLog.add("MaruVoice 受け渡し失敗: $method ActivityNotFound: ${e.message}")
             Toast.makeText(
                 this,
-                "受け取れる画面が見つからなかったよ。「Museへ」→貼り付けでどうぞ",
+                "受け取れる画面が見つからなかったよ。「${AppCatalog.voiceTarget(this).label.take(8)}へ」→貼り付けでどうぞ",
                 Toast.LENGTH_LONG
             ).show()
         } catch (e: Throwable) {
@@ -641,30 +661,48 @@ class MaruVoiceActivity : Activity() {
         }
     }
 
-    private fun sendToClaude() {
+    private fun sendToTarget() {
         if (resultText.isBlank()) return
-        copyResult("Museへボタン")
-        DiagLog.add("MaruVoice 受け渡し試行: Museへ (コピー+起動, ${resultText.length}文字)")
+        val target = AppCatalog.voiceTarget(this)
+        copyResult("${target.label}へボタン")
+        DiagLog.add(
+            "MaruVoice 受け渡し試行: ${target.label}へ (コピー+起動, " +
+                "${resultText.length}文字)"
+        )
         Toast.makeText(
             this,
             "コピーしたよ。入力欄を長押しして貼り付けてね",
             Toast.LENGTH_LONG
         ).show()
-        val launch = packageManager.getLaunchIntentForPackage(CLAUDE_PACKAGE)
+        val launch = packageManager.getLaunchIntentForPackage(target.pkg)
         if (launch == null) {
-            DiagLog.add("MaruVoice Museアプリ($CLAUDE_PACKAGE)の起動Intentが見つからない")
-            Toast.makeText(this, "Museアプリが見つからなかったよ", Toast.LENGTH_LONG).show()
+            DiagLog.add(
+                "MaruVoice 送り先アプリ ${target.label} [${target.pkg}] の" +
+                    "起動Intentが見つからない"
+            )
+            Toast.makeText(
+                this, "${target.label} が見つからなかったよ", Toast.LENGTH_LONG
+            ).show()
             return
         }
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val options = ActivityOptions.makeBasic()
-            .setLaunchDisplayId(AppCatalog.ROUND_DISPLAY_ID)
+            .setLaunchDisplayId(AppCatalog.roundDisplayId(this))
+        RoundBubble.ensureForLaunch(this, "音声画面の${target.label}へ 起動前")
         try {
             startActivity(launch, options.toBundle())
-            DiagLog.add("MaruVoice Muse起動例外なし -> displayId=${AppCatalog.ROUND_DISPLAY_ID}")
+            DiagLog.add(
+                "MaruVoice ${target.label}起動例外なし " +
+                    "-> displayId=${AppCatalog.roundDisplayId(this)}"
+            )
         } catch (e: Throwable) {
-            DiagLog.add("MaruVoice Muse起動で例外: ${e.javaClass.name}: ${e.message}")
-            Toast.makeText(this, "Museを起動できなかったよ", Toast.LENGTH_LONG).show()
+            DiagLog.add(
+                "MaruVoice ${target.label}起動で例外: " +
+                    "${e.javaClass.name}: ${e.message}"
+            )
+            Toast.makeText(
+                this, "${target.label} を起動できなかったよ", Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -672,14 +710,21 @@ class MaruVoiceActivity : Activity() {
         if (resultText.isBlank()) return
         if (tts == null) {
             tts = TextToSpeech(this) { statusCode ->
-                ttsReady = statusCode == TextToSpeech.SUCCESS
-                if (ttsReady) {
-                    val lang = tts?.setLanguage(Locale.JAPAN)
-                    DiagLog.add("MaruVoice TTS初期化OK setLanguage=$lang")
-                    doSpeak()
-                } else {
-                    DiagLog.add("MaruVoice TTS初期化失敗 status=$statusCode")
-                    Toast.makeText(this, "読み上げが使えないみたい", Toast.LENGTH_SHORT).show()
+                // 初期化コールバックはメインスレッド以外から来る場合があるため、
+                // Toastや読み上げ開始はUIスレッドへ寄せる
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    ttsReady = statusCode == TextToSpeech.SUCCESS
+                    if (ttsReady) {
+                        val lang = tts?.setLanguage(Locale.JAPAN)
+                        DiagLog.add("MaruVoice TTS初期化OK setLanguage=$lang")
+                        doSpeak()
+                    } else {
+                        DiagLog.add("MaruVoice TTS初期化失敗 status=$statusCode")
+                        Toast.makeText(
+                            this, "読み上げが使えないみたい", Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
             }
         } else if (ttsReady) {
@@ -698,7 +743,6 @@ class MaruVoiceActivity : Activity() {
 
     companion object {
         const val EXTRA_SOURCE = "source"
-        private const val CLAUDE_PACKAGE = "com.facebook.aura"
         private const val REQ_MIC = 61
         private const val REQ_RECOGNIZE = 62
     }

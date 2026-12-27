@@ -35,7 +35,6 @@ class ActionReceiver : BroadcastReceiver() {
             "media-next" -> MediaTest.transport(context, "next")
             "media-prev" -> MediaTest.transport(context, "prev")
         }
-        Toast.makeText(context, "まるランチャー: $what を記録したよ", Toast.LENGTH_SHORT).show()
     }
 
     companion object {

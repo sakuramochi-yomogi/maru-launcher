@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_description">Libero Flipの丸いサブディスプレイで開いたアプリから「戻る」「ホーム」を実行するために使います。画面の文字や内容は読み取りません。</string>
+    <string name="accessibility_description">Libero Flipの丸いサブディスプレイで開いたアプリから「戻る」「ホーム」を実行するために使います。丸画面の使用中は、音量キー長押し(下=戻る/上=ランチャー)と、設定でONにした場合の振る操作も受け付けます。画面の文字や内容は読み取りません。</string>
 </resources>

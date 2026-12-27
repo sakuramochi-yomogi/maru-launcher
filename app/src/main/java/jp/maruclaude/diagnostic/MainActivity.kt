@@ -2,6 +2,7 @@ package jp.maruclaude.diagnostic
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.ActivityOptions
 import android.app.ActivityManager
 import android.content.ClipData
@@ -12,7 +13,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
@@ -22,8 +22,9 @@ import android.provider.Settings
 import android.view.Display
 import android.view.Gravity
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.CheckBox
+import android.widget.Spinner
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -32,7 +33,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * メイン画面 (まるランチャー 1.1)。
+ * メイン画面 (まるランチャー 2.1)。
  * デザインは Astryx (Matchaテーマ) のトークンとコンポーネント指針を
  * AndroidネイティブViewへ翻訳したもの:
  * - 余白は4dp刻みの spacing スケール (ページ16 / カード内16 / 項目間12〜16)
@@ -69,7 +70,8 @@ class MainActivity : Activity() {
     private lateinit var reportView: TextView
     private lateinit var launchButtons: LinearLayout
     private lateinit var appButtons: LinearLayout
-    private lateinit var boundsCheck: CheckBox
+    private lateinit var experimentSpinner: Spinner
+    private var experimentApps: List<AppEntry> = emptyList()
     private lateinit var setupContainer: LinearLayout
     private lateinit var devLayout: LinearLayout
     private lateinit var devToggle: Button
@@ -77,8 +79,12 @@ class MainActivity : Activity() {
     private lateinit var autoBubbleSwitch: Switch
     private lateinit var autoCopySwitch: Switch
     private lateinit var notifSwitch: Switch
-    private lateinit var segFull: TextView
-    private lateinit var segSquare: TextView
+    private lateinit var volumeKeySwitch: Switch
+    private lateinit var shakeSwitch: Switch
+    private lateinit var favoritesOnlySwitch: Switch
+    private lateinit var clearTaskSwitch: Switch
+    private lateinit var voiceTargetValue: TextView
+    private var devBuilt = false
     private var report: String = ""
     private var syncing = false
     private var setupExpanded: Boolean? = null
@@ -184,12 +190,16 @@ class MainActivity : Activity() {
         root.addView(sectionTitle("設定"))
         root.addView(settingsCard())
 
-        // ---------- 使い方 (3行だけ) ----------
+        // ---------- 使い方 ----------
         root.addView(sectionTitle("使い方"))
         root.addView(card().apply {
             addView(usageRow("👆", "Jollyボタン タップ = 戻る"))
             addView(divider())
             addView(usageRow("✋", "Jollyボタン 長押し = ランチャー"))
+            addView(divider())
+            addView(usageRow("🔉", "ボタンが見えないアプリでは音量下長押し = 戻る"))
+            addView(divider())
+            addView(usageRow("🔊", "音量上長押し = ランチャー (短押しは音量変更)"))
             addView(divider())
             addView(usageRow("🎤", "話す → 文字がコピーされる → 貼り付け"))
         })
@@ -199,6 +209,13 @@ class MainActivity : Activity() {
         devToggle = secondaryButton("開発者向け診断を開く").apply {
             setOnClickListener {
                 val open = devLayout.visibility != View.VISIBLE
+                if (open && !devBuilt) {
+                    // 診断は開いたときに初めて構築する (起動時の二重ロード防止)
+                    buildDevSection(devLayout)
+                    devBuilt = true
+                    populateAppButtons()
+                    refresh()
+                }
                 devLayout.visibility = if (open) View.VISIBLE else View.GONE
                 text = if (open) "開発者向け診断を閉じる" else "開発者向け診断を開く"
             }
@@ -209,14 +226,12 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         root.addView(devLayout)
-        buildDevSection(devLayout)
 
         setContentView(ScrollView(this).apply {
             setBackgroundColor(T.bg)
             addView(root)
         })
         displayManager.registerDisplayListener(listener, null)
-        populateAppButtons()
         refresh()
     }
 
@@ -609,8 +624,109 @@ class MainActivity : Activity() {
             refresh()
         })
         card.addView(divider())
-        card.addView(displaySizeRow())
+        volumeKeySwitch = Switch(this)
+        card.addView(switchRow(
+            "音量キー長押しで戻る/ランチャー",
+            "音量下長押し=戻る / 音量上長押し=ランチャー",
+            recommended = true, switch = volumeKeySwitch
+        ) { on -> AppCatalog.setVolumeKeyLongPress(this, on) })
+        card.addView(divider())
+        shakeSwitch = Switch(this)
+        card.addView(switchRow(
+            "振って戻る/ランチャー",
+            "横に強く振る=戻る / 縦に強く振る=ランチャー。PayPayなどボタンが見えないアプリ用",
+            recommended = false, switch = shakeSwitch
+        ) { on -> AppCatalog.setShakeGesture(this, on) })
+        card.addView(divider())
+        favoritesOnlySwitch = Switch(this)
+        card.addView(switchRow(
+            "お気に入りのみ表示",
+            "丸画面ランチャーに♥のアプリだけ並べる",
+            recommended = false, switch = favoritesOnlySwitch
+        ) { on -> AppCatalog.setFavoritesOnly(this, on) })
+        card.addView(divider())
+        clearTaskSwitch = Switch(this)
+        card.addView(switchRow(
+            "起動時にタスクをクリア",
+            "アプリが真っ暗になる場合用。開いている画面は閉じて開き直す",
+            recommended = false, switch = clearTaskSwitch
+        ) { on -> AppCatalog.setClearTaskOnLaunch(this, on) })
+        card.addView(divider())
+        card.addView(voiceTargetRow())
         return card
+    }
+
+    /** 音声入力の送り先アプリを選ぶ行。タップで一覧ダイアログ。 */
+    private fun voiceTargetRow(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(56)
+            setPadding(0, dp(8), 0, dp(8))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showVoiceTargetDialog() }
+        }
+        row.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+            addView(TextView(this@MainActivity).apply {
+                text = "音声入力の送り先"
+                textSize = 16f
+                setTextColor(T.textPrimary)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "話した言葉を渡すアプリ (デフォルトはMuse)"
+                textSize = 13f
+                setTextColor(T.textSecondary)
+                setPadding(0, dp(2), 0, 0)
+            })
+        })
+        voiceTargetValue = TextView(this).apply {
+            textSize = 15f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(T.accent)
+            setPadding(dp(8), 0, dp(4), 0)
+        }
+        row.addView(voiceTargetValue)
+        row.addView(TextView(this).apply {
+            text = "›"
+            textSize = 18f
+            setTextColor(T.textSecondary)
+        })
+        return row
+    }
+
+    private fun showVoiceTargetDialog() {
+        val apps = AppCatalog.loadApps(this)
+        // デフォルトのMuseが一覧に無い場合も選べるよう先頭に足す
+        val entries = if (apps.any {
+                it.pkg == AppCatalog.DEFAULT_VOICE_TARGET_PACKAGE
+            }
+        ) {
+            apps
+        } else {
+            listOf(
+                AppEntry(
+                    AppCatalog.DEFAULT_VOICE_TARGET_LABEL,
+                    AppCatalog.DEFAULT_VOICE_TARGET_PACKAGE, ""
+                )
+            ) + apps
+        }
+        val current = AppCatalog.voiceTarget(this)
+        val labels = entries.map {
+            (if (it.pkg == current.pkg) "✓ " else "") + it.label
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("音声入力の送り先")
+            .setItems(labels) { _, which ->
+                AppCatalog.setVoiceTarget(this, entries[which])
+                refresh()
+            }
+            .setNegativeButton("やめる", null)
+            .show()
     }
 
     /** Astryx Switch の spread 配置: ラベル左・スイッチ右、説明は1行。 */
@@ -658,68 +774,6 @@ class MainActivity : Activity() {
         return row
     }
 
-    private fun displaySizeRow(): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(56)
-            setPadding(0, dp(8), 0, dp(8))
-        }
-        row.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-            )
-            addView(TextView(this@MainActivity).apply {
-                text = "アプリの表示サイズ"
-                textSize = 16f
-                setTextColor(T.textPrimary)
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = "四角は四隅まで見えるけど小さめ"
-                textSize = 13f
-                setTextColor(T.textSecondary)
-                setPadding(0, dp(2), 0, 0)
-            })
-        })
-        val seg = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = rounded(T.accentMuted, 999)
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-        }
-        segFull = segmentLabel("全画面") {
-            AppCatalog.setSquareMode(this, false); refresh()
-        }
-        segSquare = segmentLabel("四角") {
-            AppCatalog.setSquareMode(this, true); refresh()
-        }
-        seg.addView(segFull)
-        seg.addView(segSquare)
-        row.addView(seg)
-        return row
-    }
-
-    private fun segmentLabel(label: String, onTap: () -> Unit) =
-        TextView(this).apply {
-            text = label
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(6), dp(14), dp(6))
-            isClickable = true
-            setOnClickListener { onTap() }
-        }
-
-    private fun updateSegmented() {
-        if (!::segFull.isInitialized) return
-        val square = AppCatalog.squareMode(this)
-        for ((view, selected) in listOf(segFull to !square, segSquare to square)) {
-            view.background = if (selected) rounded(T.primary, 999) else null
-            view.setTextColor(if (selected) T.onPrimary else T.textSecondary)
-            view.typeface = if (selected)
-                Typeface.create(Typeface.DEFAULT, Typeface.BOLD) else Typeface.DEFAULT
-        }
-    }
-
     // ================= ライフサイクル =================
 
     override fun onResume() {
@@ -728,7 +782,7 @@ class MainActivity : Activity() {
             "MainActivity onResume displayId=${display?.displayId} window=${windowSize()}"
         )
         maybePostNotification()
-        if (::reportView.isInitialized) refresh()
+        refresh()
     }
 
     override fun onPause() {
@@ -742,7 +796,7 @@ class MainActivity : Activity() {
             "MainActivity onConfigurationChanged displayId=${display?.displayId} " +
                 "window=${windowSize()} config=${configSummary(newConfig)}"
         )
-        if (::reportView.isInitialized) refresh()
+        refresh()
     }
 
     override fun onRequestPermissionsResult(
@@ -793,9 +847,6 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        if (!::reportView.isInitialized) return
-        report = Diagnostics.buildReport(this, display?.displayId)
-        reportView.text = report
         rebuildSetup()
         syncing = true
         if (::bubbleSwitch.isInitialized) bubbleSwitch.isChecked = RoundBubble.isShowing()
@@ -805,11 +856,22 @@ class MainActivity : Activity() {
             autoCopySwitch.isChecked = AppCatalog.autoCopyVoice(this)
         if (::notifSwitch.isInitialized)
             notifSwitch.isChecked = LauncherNotification.isOn(this)
-        if (::boundsCheck.isInitialized)
-            boundsCheck.isChecked = AppCatalog.squareMode(this)
+        if (::volumeKeySwitch.isInitialized)
+            volumeKeySwitch.isChecked = AppCatalog.volumeKeyLongPress(this)
+        if (::shakeSwitch.isInitialized)
+            shakeSwitch.isChecked = AppCatalog.shakeGesture(this)
+        if (::favoritesOnlySwitch.isInitialized)
+            favoritesOnlySwitch.isChecked = AppCatalog.favoritesOnly(this)
+        if (::clearTaskSwitch.isInitialized)
+            clearTaskSwitch.isChecked = AppCatalog.clearTaskOnLaunch(this)
+        if (::voiceTargetValue.isInitialized)
+            voiceTargetValue.text = AppCatalog.voiceTarget(this).label
         syncing = false
-        updateSegmented()
 
+        // 診断レポートと起動ボタンは、診断セクション構築後にだけ更新する
+        if (!devBuilt || !::reportView.isInitialized) return
+        report = Diagnostics.buildReport(this, display?.displayId)
+        reportView.text = report
         launchButtons.removeAllViews()
         val visible = displayManager.displays
             .map { it.displayId }
@@ -898,28 +960,58 @@ class MainActivity : Activity() {
         dev.addView(section("他のアプリを丸画面へ強制起動"))
         dev.addView(note(
             "起動できるアプリ一覧です。タップで丸画面へ起動、長押しでお気に入り登録/解除。" +
-                "表示サイズは上の設定 (全画面/四角) に従います。"
+                "表示は全画面固定です (四角指定は現在の端末では効かないことが確認済み)。"
         ))
-        boundsCheck = CheckBox(this).apply {
-            text = "四角表示にする (中央329、参考アプリ方式)"
-            isChecked = AppCatalog.squareMode(this@MainActivity)
-            setOnCheckedChangeListener { _, checked ->
-                if (!syncing) {
-                    AppCatalog.setSquareMode(this@MainActivity, checked)
-                    refresh()
-                }
-            }
-        }
-        dev.addView(boundsCheck)
         dev.addView(Button(this).apply {
             text = "アプリ一覧を再読み込み"
             setOnClickListener {
+                AppCatalog.invalidateAppsCache()
                 populateAppButtons()
+                populateExperimentApps()
                 refresh()
             }
         })
         appButtons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         dev.addView(appButtons)
+
+        dev.addView(section("四角表示の実験"))
+        dev.addView(note(
+            "現在の端末 (Libero Flip / Android 15) では四角指定が効かないことが" +
+                "実機で確認済みです。将来のAndroidで再検証するための実験として残しています。" +
+                "アプリを選んでA〜Dを1つずつ押す→本体を閉じて指紋認証→" +
+                "丸画面で中央の四角に収まっているか見てください。" +
+                "A=boundsのみ(現行) / B=bounds+既存タスクを消して新規起動 / " +
+                "C=bounds+フリーフォーム指定(リフレクション) / " +
+                "D=自作テスト画面をbounds付きで起動(windowサイズ表示付き)。"
+        ))
+        experimentSpinner = Spinner(this)
+        dev.addView(experimentSpinner)
+        dev.addView(Button(this).apply {
+            text = "実験A: boundsのみで起動"
+            setOnClickListener { runSquareExperiment("A", clearTask = false, freeform = false) }
+        })
+        dev.addView(Button(this).apply {
+            text = "実験B: bounds+タスクを消して新規起動"
+            setOnClickListener { runSquareExperiment("B", clearTask = true, freeform = false) }
+        })
+        dev.addView(Button(this).apply {
+            text = "実験C: bounds+フリーフォーム指定で起動"
+            setOnClickListener { runSquareExperiment("C", clearTask = false, freeform = true) }
+        })
+        dev.addView(Button(this).apply {
+            text = "実験D: 自作テスト画面をbounds付きで起動"
+            setOnClickListener {
+                val ok = AppCatalog.launchRoundTestWithBounds(this@MainActivity)
+                Toast.makeText(
+                    this@MainActivity,
+                    if (ok) "実験Dを起動しました。本体を閉じて丸画面のwindowサイズを見てください"
+                    else "実験Dで例外。ログを見てください",
+                    Toast.LENGTH_LONG
+                ).show()
+                refresh()
+            }
+        })
+        populateExperimentApps()
 
         dev.addView(section("ZTE系システムアプリを探す"))
         dev.addView(note(
@@ -1028,11 +1120,61 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * 四角実験の対象アプリ候補。設定・時計などの固定候補を先頭に、
+     * あとはアプリ一覧の先頭から補う。
+     */
+    private fun populateExperimentApps() {
+        val all = AppCatalog.loadApps(this)
+        val fixedPkgs = listOf(
+            "com.android.settings",
+            "com.google.android.deskclock",
+            "com.android.deskclock",
+            "com.zte.weather",
+            "cn.zte.music"
+        )
+        val picked = mutableListOf<AppEntry>()
+        for (pkg in fixedPkgs) {
+            all.firstOrNull { it.pkg == pkg }?.let { picked.add(it) }
+        }
+        for (app in all) {
+            if (picked.size >= 12) break
+            if (picked.none { it.key == app.key }) picked.add(app)
+        }
+        experimentApps = picked
+        val labels = picked.map { "${it.label} (${it.pkg})" }
+        experimentSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            labels
+        )
+        DiagLog.add("四角実験の対象候補: ${picked.size}件 先頭=${picked.firstOrNull()?.label}")
+    }
+
+    /** 四角表示の実験A〜C: 選択中アプリを指定方式で丸画面へ起動する。 */
+    private fun runSquareExperiment(variant: String, clearTask: Boolean, freeform: Boolean) {
+        val entry = experimentApps.getOrNull(experimentSpinner.selectedItemPosition)
+        if (entry == null) {
+            Toast.makeText(this, "対象アプリがありません", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val ok = AppCatalog.launchAppExperiment(
+            this, entry, variant, clearTask = clearTask, freeform = freeform
+        )
+        Toast.makeText(
+            this,
+            if (ok) "実験$variant: ${entry.label} を起動しました。本体を閉じて丸画面を見てください"
+            else "実験${variant}で例外。ログを見てください",
+            Toast.LENGTH_LONG
+        ).show()
+        refresh()
+    }
+
     /** 他アプリのランチャーActivityを丸画面へ起動する (開発者向け診断用)。 */
     private fun launchAppToRound(label: String, pkg: String, cls: String) {
-        val square = AppCatalog.squareMode(this)
-        val mode = if (square) "表示=四角(中央329)" else "表示=全画面(466)"
-        DiagLog.add("他アプリ起動試行: $label [$pkg/$cls] -> displayId=2 $mode")
+        val mode = "表示=全画面(466)"
+        val roundId = AppCatalog.roundDisplayId(this)
+        DiagLog.add("他アプリ起動試行: $label [$pkg/$cls] -> displayId=$roundId $mode")
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
             component = ComponentName(pkg, cls)
@@ -1041,14 +1183,14 @@ class MainActivity : Activity() {
         try {
             val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             DiagLog.add(
-                "isActivityStartAllowedOnDisplay($label, displayId=2)=" +
-                    am.isActivityStartAllowedOnDisplay(this, 2, intent)
+                "isActivityStartAllowedOnDisplay($label, displayId=$roundId)=" +
+                    am.isActivityStartAllowedOnDisplay(this, roundId, intent)
             )
         } catch (e: Throwable) {
             DiagLog.add("isActivityStartAllowedOnDisplay例外 ($label): ${e.javaClass.simpleName}: ${e.message}")
         }
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(2)
-        if (square) options.launchBounds = Rect(68, 68, 397, 397)
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(roundId)
+        RoundBubble.ensureForLaunch(this, "メイン画面の強制起動一覧 起動前")
         try {
             startActivity(intent, options.toBundle())
             DiagLog.add(
@@ -1078,6 +1220,9 @@ class MainActivity : Activity() {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
+        if (displayId == AppCatalog.roundDisplayId(this)) {
+            RoundBubble.ensureForLaunch(this, "丸画面テスト起動前", force = true)
+        }
         try {
             startActivity(intent, options.toBundle())
             DiagLog.add(

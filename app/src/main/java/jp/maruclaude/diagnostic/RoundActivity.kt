@@ -91,14 +91,32 @@ class RoundActivity : Activity() {
         )
 
         setContentView(root)
+        // レイアウト確定後に実際のwindowサイズを記録・表示する
+        // (四角実験D: boundsが効けば329x329前後になるはず)
+        root.post {
+            DiagLog.add(
+                "RoundActivity window実測: decor=${window.decorView.width}x${window.decorView.height} " +
+                    "metrics=${windowMetricsSize()} displayId=${display?.displayId}"
+            )
+            updateInfo()
+        }
         updateInfo()
+    }
+
+    /** currentWindowMetricsのboundsサイズ (取得できなければ"不明")。 */
+    private fun windowMetricsSize(): String = try {
+        val b = windowManager.currentWindowMetrics.bounds
+        "${b.width()}x${b.height()}"
+    } catch (e: Throwable) {
+        "不明(${e.javaClass.simpleName})"
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         DiagLog.add(
             "RoundActivity onConfigurationChanged displayId=${display?.displayId} " +
-                "screen=${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp"
+                "screen=${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp " +
+                "windowMetrics=${windowMetricsSize()}"
         )
         if (::infoView.isInitialized) updateInfo()
     }
@@ -120,7 +138,8 @@ class RoundActivity : Activity() {
     private fun updateInfo() {
         infoView.text =
             "displayId: ${display?.displayId ?: "不明"}\n" +
-                "指定: $requestedDisplayId / タップ: $taps"
+                "指定: $requestedDisplayId / タップ: $taps\n" +
+                "window: ${window.decorView.width}x${window.decorView.height}"
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

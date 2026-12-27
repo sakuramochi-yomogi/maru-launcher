@@ -27,7 +27,7 @@ object Diagnostics {
         val sb = StringBuilder()
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.JAPAN).format(Date())
 
-        sb.appendLine("=== まるランチャー診断レポート 1.0 ===")
+        sb.appendLine("=== まるランチャー診断レポート ${appVersionName(context)} ===")
         sb.appendLine("日時: $now")
         sb.appendLine("端末: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
         sb.appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
@@ -110,8 +110,11 @@ object Diagnostics {
         }
         sb.appendLine()
 
-        sb.appendLine("--- ユーザー補助で見えるウィンドウ ---")
-        sb.appendLine(MaruAccessibilityService.windowsSnapshot())
+        sb.appendLine("--- 丸画面の解決結果 ---")
+        sb.appendLine(
+            "roundDisplayId=${AppCatalog.roundDisplayId(context)} " +
+                "使用中=${AppCatalog.isRoundDisplayActive(context)}"
+        )
         sb.appendLine()
 
         sb.appendLine("--- ZTE系システムアプリ候補 ---")
@@ -121,6 +124,15 @@ object Diagnostics {
         sb.appendLine("--- 永続ログ (開閉・起動試行・通知/メディア/オーバーレイ操作) ---")
         sb.appendLine(DiagLog.snapshot())
         return sb.toString()
+    }
+
+    /** アプリの実バージョン名 (レポート表記ズレ防止)。 */
+    private fun appVersionName(context: Context): String = try {
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            ?: "不明"
+    } catch (_: Throwable) {
+        "不明"
     }
 
     private fun describe(d: Display): String {

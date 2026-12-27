@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 画面内容は読み取らない (canRetrieveWindowContent=false)。
-     ウィンドウのdisplayIdや位置だけを診断ログに残す。 -->
+     v1.9: 音量キー長押しで戻る/ランチャーのため、キーイベントの
+     フィルタ (flagRequestFilterKeyEvents) を有効化した。監視するのは
+     音量上/下キーだけで、丸画面の使用中以外は素通しする。
+     v2.0: 使われていなかった flagReportViewIds を外した。 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagReportViewIds"
+    android:accessibilityFlags="flagRequestFilterKeyEvents"
     android:canRetrieveWindowContent="false"
+    android:canPerformGestures="false"
+    android:canRequestFilterKeyEvents="true"
     android:description="@string/accessibility_description"
     android:notificationTimeout="100" />
