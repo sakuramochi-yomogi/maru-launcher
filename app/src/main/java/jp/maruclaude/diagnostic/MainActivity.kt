@@ -33,7 +33,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * メイン画面 (まるランチャー 2.1)。
+ * メイン画面 (まるランチャー 2.2)。
  * デザインは Astryx (Matchaテーマ) のトークンとコンポーネント指針を
  * AndroidネイティブViewへ翻訳したもの:
  * - 余白は4dp刻みの spacing スケール (ページ16 / カード内16 / 項目間12〜16)
@@ -82,6 +82,7 @@ class MainActivity : Activity() {
     private lateinit var volumeKeySwitch: Switch
     private lateinit var shakeSwitch: Switch
     private lateinit var favoritesOnlySwitch: Switch
+    private lateinit var squareModeSwitch: Switch
     private lateinit var clearTaskSwitch: Switch
     private lateinit var voiceTargetValue: TextView
     private var devBuilt = false
@@ -645,6 +646,13 @@ class MainActivity : Activity() {
             recommended = false, switch = favoritesOnlySwitch
         ) { on -> AppCatalog.setFavoritesOnly(this, on) })
         card.addView(divider())
+        squareModeSwitch = Switch(this)
+        card.addView(switchRow(
+            "アプリを四角表示 (329×329) で開く",
+            "開発者向けオプションの「フリーフォームウィンドウを有効にする」ON＋再起動で有効。丸画面下部のボタンでも切替可",
+            recommended = false, switch = squareModeSwitch
+        ) { on -> AppCatalog.setSquareMode(this, on) })
+        card.addView(divider())
         clearTaskSwitch = Switch(this)
         card.addView(switchRow(
             "起動時にタスクをクリア",
@@ -862,6 +870,8 @@ class MainActivity : Activity() {
             shakeSwitch.isChecked = AppCatalog.shakeGesture(this)
         if (::favoritesOnlySwitch.isInitialized)
             favoritesOnlySwitch.isChecked = AppCatalog.favoritesOnly(this)
+        if (::squareModeSwitch.isInitialized)
+            squareModeSwitch.isChecked = AppCatalog.squareMode(this)
         if (::clearTaskSwitch.isInitialized)
             clearTaskSwitch.isChecked = AppCatalog.clearTaskOnLaunch(this)
         if (::voiceTargetValue.isInitialized)
