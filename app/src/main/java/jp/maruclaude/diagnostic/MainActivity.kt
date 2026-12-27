@@ -33,7 +33,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * メイン画面 (まるランチャー 2.2)。
+ * メイン画面 (まるランチャー Plus 2.4)。
  * デザインは Astryx (Matchaテーマ) のトークンとコンポーネント指針を
  * AndroidネイティブViewへ翻訳したもの:
  * - 余白は4dp刻みの spacing スケール (ページ16 / カード内16 / 項目間12〜16)
@@ -194,9 +194,9 @@ class MainActivity : Activity() {
         // ---------- 使い方 ----------
         root.addView(sectionTitle("使い方"))
         root.addView(card().apply {
-            addView(usageRow("👆", "Jollyボタン タップ = 戻る"))
+            addView(usageRow("👆", "くまボタン タップ = 戻る"))
             addView(divider())
-            addView(usageRow("✋", "Jollyボタン 長押し = ランチャー"))
+            addView(usageRow("✋", "くまボタン 長押し = ランチャー"))
             addView(divider())
             addView(usageRow("🔉", "ボタンが見えないアプリでは音量下長押し = 戻る"))
             addView(divider())
@@ -305,7 +305,7 @@ class MainActivity : Activity() {
             }
         }
         row.addView(ImageView(this).apply {
-            setImageResource(R.drawable.maru_jolly_chibi)
+            setImageResource(R.drawable.maru_bear_chibi)
             layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
         })
         row.addView(LinearLayout(this).apply {
@@ -462,7 +462,7 @@ class MainActivity : Activity() {
         })
         setupContainer.addView(permissionCard(
             icon = "🫧",
-            title = "Jollyボタン表示",
+            title = "くまボタン表示",
             desc = "「他のアプリの上に表示」を許可",
             extra = null,
             done = overlayDone(),
@@ -582,7 +582,7 @@ class MainActivity : Activity() {
         val card = card()
         bubbleSwitch = Switch(this)
         card.addView(switchRow(
-            "Jollyボタンを表示", "丸画面の隅に浮かぶ戻るボタン",
+            "くまボタンを表示", "丸画面の隅に浮かぶ戻るボタン",
             recommended = false, switch = bubbleSwitch
         ) { on ->
             val showing = if (on) RoundBubble.show(this, "メイン画面スイッチ")
@@ -600,7 +600,7 @@ class MainActivity : Activity() {
         card.addView(divider())
         autoBubbleSwitch = Switch(this)
         card.addView(switchRow(
-            "Jollyボタンを自動で出す", "ランチャーを開いたとき一緒に出す",
+            "くまボタンを自動で出す", "ランチャーを開いたとき一緒に出す",
             recommended = true, switch = autoBubbleSwitch
         ) { on -> AppCatalog.setAutoBubble(this, on) })
         card.addView(divider())
@@ -1064,7 +1064,7 @@ class MainActivity : Activity() {
 
         dev.addView(section("メディアセッションテスト (任意: 通知許可)"))
         dev.addView(note(
-            "Jollyをアルバムアートにした再生中通知を出します。音は出ません。" +
+            "くまをアルバムアートにした再生中通知を出します。音は出ません。" +
                 "丸画面の「音楽」に乗れるか、再生/次へが届くか見るためです。"
         ))
         dev.addView(Button(this).apply {
@@ -1077,11 +1077,11 @@ class MainActivity : Activity() {
 
         dev.addView(section("メイン画面バブルテスト (任意: 他アプリの上に表示)"))
         dev.addView(note(
-            "メイン画面側に小さなJollyバブルを浮かべる旧テストです。" +
+            "メイン画面側に小さなくまバブルを浮かべる旧テストです。" +
                 "ドラッグ移動、タップで記録、長押しで消えます。"
         ))
         dev.addView(Button(this).apply {
-            text = "メイン画面Jollyバブルを出す / 消す"
+            text = "メイン画面くまバブルを出す / 消す"
             setOnClickListener {
                 OverlayTest.toggle(this@MainActivity)
                 refresh()
