@@ -291,4 +291,4 @@ PayPayや設定画面のように、Jollyボタンが隠れて見えないアプ
 
 ## ライセンス
 
-MIT License。自由に使って、変えて、配って大丈夫です。詳しくは [LICENSE](LICENSE) を見てください。
+GNU General Public License v3.0 (GPL-3.0)。無料配布・改変・再配布歓迎です（改変して再配布する場合も同じ GPL-3.0 でソースを公開してください）。詳しくは [LICENSE](LICENSE) を見てください。
