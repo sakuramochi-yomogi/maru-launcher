@@ -83,7 +83,7 @@ object AppCatalog {
 
     /**
      * 音量キー長押しで戻る/ランチャーするか (デフォルトON)。
-     * PayPayや設定画面のようにJollyボタンが隠れるアプリ向けの代替手段。
+     * PayPayや設定画面のようにくまボタンが隠れるアプリ向けの代替手段。
      */
     fun volumeKeyLongPress(context: Context): Boolean =
         prefs(context).getBoolean(KEY_VOLUME_KEY_LONG_PRESS, true)
@@ -277,7 +277,7 @@ object AppCatalog {
 
     /**
      * 丸画面が使用中か (丸画面ON かつ メイン画面OFF)。
-     * 音量キー長押し・振る操作の有効条件。Jollyボタンの表示状態には
+     * 音量キー長押し・振る操作の有効条件。くまボタンの表示状態には
      * 依存しないので、ボタンが見えないアプリやオーバーレイ未許可でも効く。
      */
     fun isRoundDisplayActive(context: Context): Boolean =
