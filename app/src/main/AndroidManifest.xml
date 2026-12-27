@@ -36,7 +36,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="まるランチャー"
+        android:label="まるランチャー Plus"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
@@ -45,7 +45,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="まるランチャー"
+            android:label="まるランチャー Plus"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -66,7 +66,7 @@
         <activity
             android:name=".MaruLauncherActivity"
             android:exported="true"
-            android:label="まるランチャー"
+            android:label="まるランチャー Plus"
             android:launchMode="singleInstance"
             android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"
@@ -86,7 +86,7 @@
         <service
             android:name=".MaruTileService"
             android:exported="true"
-            android:label="まるランチャー"
+            android:label="まるランチャー Plus"
             android:icon="@drawable/maru_jolly_chibi"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -101,7 +101,7 @@
         <service
             android:name=".MaruAccessibilityService"
             android:exported="true"
-            android:label="まるランチャー 戻るボタン"
+            android:label="まるランチャー Plus 戻るボタン"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
