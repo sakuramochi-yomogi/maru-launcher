@@ -26,7 +26,7 @@ import java.util.Locale
  * v4 丸画面ランチャー本体。丸画面 (466x466の円) で動く前提。
  * - アイコン+名前を3x3グリッド、左右スワイプでページ切替、ドットで位置表示
  * - お気に入りが先頭に来る。アイコン長押しでお気に入り登録/解除
- * - 上部に小型Jollyと時計とバッテリー残量。時計部分の長押しで閉じる
+ * - 上部に小型くまと時計とバッテリー残量。時計部分の長押しで閉じる
  * v2.0: スワイプ成立時に子ViewへACTION_CANCELを送って長押し誤爆を防ぐ。
  * お気に入りのみ表示設定とアイコンキャッシュに対応。
  * サイズは実ピクセル基準 (466pxを1.0として比例) なので密度に依存しない。
@@ -74,7 +74,7 @@ class MaruLauncherActivity : Activity() {
             setPadding(0, px(18), 0, px(8))
         }
 
-        // ヘッダー: 小型Jolly + 時計。タップで音声画面 (v6)、長押しで閉じる
+        // ヘッダー: 小型くま + 時計。タップで音声画面 (v6)、長押しで閉じる
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -91,9 +91,9 @@ class MaruLauncherActivity : Activity() {
         }
         header.addView(
             ImageView(this).apply {
-                setImageResource(R.drawable.maru_jolly_chibi)
+                setImageResource(R.drawable.maru_bear_chibi)
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = "小型デフォルメJolly"
+                contentDescription = "小型デフォルメくま"
             },
             LinearLayout.LayoutParams(px(48), px(48))
         )
@@ -153,7 +153,7 @@ class MaruLauncherActivity : Activity() {
         column.addView(footerRow)
         updateSizeChip()
         column.addView(TextView(this).apply {
-            text = "Jollyタップで音声 / 長押し♥ / 時計長押しで閉じる"
+            text = "くまタップで音声 / 長押し♥ / 時計長押しで閉じる"
             setTextColor(Color.rgb(150, 190, 178))
             textSize = px(19) / resources.displayMetrics.scaledDensity
             gravity = Gravity.CENTER
