@@ -12,7 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * 丸画面テスト: 小型デフォルメJollyと、実際に表示されているdisplayId、
+ * 丸画面テスト: 小型デフォルメくまと、実際に表示されているdisplayId、
  * タップ回数を大きく出す。タップで反応、長押しで終了。
  */
 class RoundActivity : Activity() {
@@ -50,9 +50,9 @@ class RoundActivity : Activity() {
 
         root.addView(
             ImageView(this).apply {
-                setImageResource(R.drawable.maru_jolly_chibi)
+                setImageResource(R.drawable.maru_bear_chibi)
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = "小型デフォルメJolly"
+                contentDescription = "小型デフォルメくま"
             },
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
