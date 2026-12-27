@@ -60,8 +60,8 @@ private fun ensureChannel(context: Context, id: String, name: String) {
     }
 }
 
-private fun jollyBitmap(context: Context) =
-    BitmapFactory.decodeResource(context.resources, R.drawable.maru_jolly_chibi)
+private fun bearBitmap(context: Context) =
+    BitmapFactory.decodeResource(context.resources, R.drawable.maru_bear_chibi)
 
 /** アクションボタン付き通常通知。丸画面に出るか、ボタンが効くかを見る。 */
 object NotificationTest {
@@ -79,7 +79,7 @@ object NotificationTest {
         )
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setLargeIcon(jollyBitmap(context))
+            .setLargeIcon(bearBitmap(context))
             .setContentTitle("まるランチャーテスト通知")
             .setContentText("丸画面に出てる？ ボタンが効くか試してね")
             .setContentIntent(open)
@@ -106,7 +106,7 @@ object NotificationTest {
 }
 
 /**
- * JollyをアルバムアートにしたMediaSession + MediaStyle通知。
+ * くまをアルバムアートにしたMediaSession + MediaStyle通知。
  * 丸画面の「音楽」機能に乗れるか、操作が届くかを見る。音は出さない。
  */
 object MediaTest {
@@ -147,10 +147,10 @@ object MediaTest {
         s.setMetadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, "まるランチャーテスト曲")
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Jolly")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "くま")
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, "まるランチャー")
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, 180_000)
-                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, jollyBitmap(context))
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, bearBitmap(context))
                 .build()
         )
         playing = true
@@ -159,9 +159,9 @@ object MediaTest {
 
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setLargeIcon(jollyBitmap(context))
+            .setLargeIcon(bearBitmap(context))
             .setContentTitle("まるランチャーテスト曲")
-            .setContentText("Jolly")
+            .setContentText("くま")
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(
                 Notification.MediaStyle()
@@ -227,7 +227,7 @@ object MediaTest {
 }
 
 /**
- * 小さなJollyバブルをオーバーレイ表示する。閉じたとき丸画面へ出るかを見る。
+ * 小さなくまバブルをオーバーレイ表示する。閉じたとき丸画面へ出るかを見る。
  * ドラッグで移動、タップでログ、長押しで消える。
  */
 object OverlayTest {
@@ -249,9 +249,9 @@ object OverlayTest {
         val density = context.resources.displayMetrics.density
         val size = (84 * density).toInt()
         val view = ImageView(context).apply {
-            setImageResource(R.drawable.maru_jolly_chibi)
+            setImageResource(R.drawable.maru_bear_chibi)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = "Jollyバブル"
+            contentDescription = "くまバブル"
         }
         val lp = WindowManager.LayoutParams(
             size, size,
